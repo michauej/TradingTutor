@@ -1,10 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { buildTradeMarkers, buildTradeSpans } from '../diary'
 import { type PlaybackSpeed } from '../playback'
 import { parseUtcMillis } from '../diary'
 import { CHART_INTERVALS, useSession } from '../session'
 import {
+  availableBalance,
+  MIN_ORDER_QTY,
   qtyFromPercent,
   realizedPnl as calcUnrealizedPnl,
   validateQtyAgainstSoftCap,
@@ -118,19 +120,41 @@ export default function Dashboard() {
     cancelPendingOrder,
   } = session
 
+  const cashAvailable = availableBalance(balance, lots, pendingOrders)
+
   const [ticketType, setTicketType] = useState<OrderTicketType>('market')
   // Default % so BTC/high mark prices are not blocked by soft notional cap at qty=1.
   const [sizingMode, setSizingMode] = useState<SizingMode>('percent')
-  const [qtyInput, setQtyInput] = useState('0.01')
+  const [qtyInput, setQtyInput] = useState(String(MIN_ORDER_QTY))
   const [percentInput, setPercentInput] = useState('10')
   const [limitPriceInput, setLimitPriceInput] = useState('')
+  const [openTicketError, setOpenTicketError] = useState<string | null>(null)
   const [closeSide, setCloseSide] = useState<Side>('long')
   const [closeMode, setCloseMode] = useState<CloseMode>('market')
-  const [closeQtyInput, setCloseQtyInput] = useState('0.01')
+  const [closeQtyInput, setCloseQtyInput] = useState(String(MIN_ORDER_QTY))
   const [tpPriceInput, setTpPriceInput] = useState('')
-  const [tpQtyInput, setTpQtyInput] = useState('0.01')
+  const [tpQtyInput, setTpQtyInput] = useState(String(MIN_ORDER_QTY))
   const [slPriceInput, setSlPriceInput] = useState('')
-  const [slQtyInput, setSlQtyInput] = useState('0.01')
+  const [slQtyInput, setSlQtyInput] = useState(String(MIN_ORDER_QTY))
+
+  const limitPrice = Number(limitPriceInput)
+  const openRefPrice =
+    ticketType === 'limit' && limitPrice > 0
+      ? limitPrice
+      : mark?.markPrice
+  const minOpenNotional =
+    openRefPrice != null && openRefPrice > 0
+      ? MIN_ORDER_QTY * openRefPrice
+      : null
+  const cannotAffordMinOrder =
+    minOpenNotional != null && cashAvailable < minOpenNotional
+
+  useEffect(() => {
+    if (!cannotAffordMinOrder) {
+      return
+    }
+    setOpenTicketError(null)
+  }, [cannotAffordMinOrder])
 
   const chartMarkers = useMemo(
     () => buildTradeMarkers(closedTrades, lots, visibleCandles),
@@ -151,35 +175,47 @@ export default function Dashboard() {
     if (!mark) {
       return { ok: false, message: 'No mark price — wait for visible candles.' }
     }
+    if (cannotAffordMinOrder) {
+      return {
+        ok: false,
+        message: `Available funds are below the minimum order (${formatPrice(MIN_ORDER_QTY)} × price).`,
+      }
+    }
     if (sizingMode === 'percent') {
       const percent = Number(percentInput)
-      const sized = qtyFromPercent(balance, percent, mark.markPrice)
+      const sized = qtyFromPercent(cashAvailable, percent, mark.markPrice)
       if (!sized.ok) {
         return { ok: false, message: sized.message }
       }
       return { ok: true, qty: sized.qty }
     }
     const qty = Number(qtyInput)
-    const sized = validateQtyAgainstSoftCap(qty, mark.markPrice, balance)
+    const sized = validateQtyAgainstSoftCap(qty, mark.markPrice, cashAvailable)
     if (!sized.ok) {
       return { ok: false, message: sized.message }
     }
     return { ok: true, qty: sized.qty }
   }
 
+  function reportOpenError(message: string) {
+    setOpenTicketError(message)
+    setTradeMessage(message)
+  }
+
   /** Exchange-style: Buy/Long and Sell/Short each submit with that side. */
   function handleOpenSide(side: Side) {
     void (async () => {
+      setOpenTicketError(null)
       const sized = resolveOpenQty()
       if (!sized.ok) {
-        setTradeMessage(sized.message)
+        reportOpenError(sized.message)
         return
       }
 
       if (ticketType === 'market') {
         const opened = await openMarketOrder({ side, qty: sized.qty })
         if (!opened.ok) {
-          setTradeMessage(opened.message)
+          reportOpenError(opened.message)
           return
         }
         setTradeMessage(
@@ -195,7 +231,7 @@ export default function Dashboard() {
         limitPrice,
       })
       if (!placed.ok) {
-        setTradeMessage(placed.message)
+        reportOpenError(placed.message)
         return
       }
       setTradeMessage(
@@ -440,8 +476,8 @@ export default function Dashboard() {
                 Qty
                 <input
                   type="number"
-                  min={0}
-                  step="any"
+                  min={MIN_ORDER_QTY}
+                  step={MIN_ORDER_QTY}
                   value={qtyInput}
                   onChange={(e) => setQtyInput(e.target.value)}
                   disabled={!canTrade}
@@ -481,7 +517,7 @@ export default function Dashboard() {
                 type="button"
                 className="ticket-buy"
                 onClick={() => handleOpenSide('long')}
-                disabled={!canTrade}
+                disabled={!canTrade || cannotAffordMinOrder}
                 aria-label="Buy long"
               >
                 Buy / Long
@@ -490,12 +526,22 @@ export default function Dashboard() {
                 type="button"
                 className="ticket-sell"
                 onClick={() => handleOpenSide('short')}
-                disabled={!canTrade}
+                disabled={!canTrade || cannotAffordMinOrder}
                 aria-label="Sell short"
               >
                 Sell / Short
               </button>
             </div>
+            {cannotAffordMinOrder ? (
+              <p className="ticket-funds-alert status status-error" role="alert">
+                Available funds are below the minimum order (
+                {formatPrice(MIN_ORDER_QTY)} × price).
+              </p>
+            ) : openTicketError ? (
+              <p className="ticket-funds-alert status status-error" role="alert">
+                {openTicketError}
+              </p>
+            ) : null}
             {mark ? (
               <p className="mark-hint">
                 Market fills @ last visible close:{' '}
@@ -542,8 +588,8 @@ export default function Dashboard() {
                 Close qty
                 <input
                   type="number"
-                  min={0}
-                  step="any"
+                  min={MIN_ORDER_QTY}
+                  step={MIN_ORDER_QTY}
                   value={closeQtyInput}
                   onChange={(e) => setCloseQtyInput(e.target.value)}
                   disabled={!canTrade}
@@ -569,8 +615,8 @@ export default function Dashboard() {
                   TP qty
                   <input
                     type="number"
-                    min={0}
-                    step="any"
+                    min={MIN_ORDER_QTY}
+                    step={MIN_ORDER_QTY}
                     value={tpQtyInput}
                     onChange={(e) => setTpQtyInput(e.target.value)}
                     disabled={!canTrade}
@@ -597,8 +643,8 @@ export default function Dashboard() {
                   SL qty
                   <input
                     type="number"
-                    min={0}
-                    step="any"
+                    min={MIN_ORDER_QTY}
+                    step={MIN_ORDER_QTY}
                     value={slQtyInput}
                     onChange={(e) => setSlQtyInput(e.target.value)}
                     disabled={!canTrade}
@@ -711,7 +757,7 @@ export default function Dashboard() {
             <span className="account-balance-detail">
               {' '}
               (start {formatPrice(startingBalance)} + realized{' '}
-              {formatPnl(realizedPnl)})
+              {formatPnl(realizedPnl)}; available {formatPrice(cashAvailable)})
             </span>
           </p>
           <p className="position-summary" aria-live="polite">
@@ -834,7 +880,22 @@ export default function Dashboard() {
         ) : null}
 
         {tradeMessage ? (
-          <p className="status status-info" role="status">
+          <p
+            className={
+              /available funds|exceeds available|soft.?cap|at least 0\.001|minimum order/i.test(
+                tradeMessage,
+              )
+                ? 'status status-error'
+                : 'status status-info'
+            }
+            role={
+              /available funds|exceeds available|soft.?cap|at least 0\.001|minimum order/i.test(
+                tradeMessage,
+              )
+                ? 'alert'
+                : 'status'
+            }
+          >
             {tradeMessage}
           </p>
         ) : null}

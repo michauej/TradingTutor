@@ -37,7 +37,11 @@ public class TradeCommandService
         var side = SessionSupport.RequireSide(request.Side);
         var mark = await SessionSupport.ResolveMarkAsync(
             _candles, session, request.MarkPrice, request.MarkTime, cancellationToken);
-        var balance = session.StartingBalance + session.RealizedPnl;
+        var accountBalance = session.StartingBalance + session.RealizedPnl;
+        var available = PaperTradingEngine.AvailableBalance(
+            accountBalance,
+            session.Lots,
+            session.PendingOrders);
 
         decimal qty;
         if (request.Qty is { } rawQty)
@@ -46,7 +50,7 @@ public class TradeCommandService
         }
         else if (request.Percent is { } percent)
         {
-            var sized = PaperTradingEngine.QtyFromPercent(balance, percent, mark.MarkPrice);
+            var sized = PaperTradingEngine.QtyFromPercent(available, percent, mark.MarkPrice);
             if (sized is SizingResult.Reject reject)
             {
                 throw new SessionCommandException(reject.Message);
@@ -65,7 +69,8 @@ public class TradeCommandService
             qty,
             mark.MarkPrice,
             mark.MarkTime,
-            balance);
+            accountBalance,
+            pendingOrders: session.PendingOrders);
 
         if (opened is OpenMarketResult.Failure failure)
         {
@@ -220,11 +225,15 @@ public class TradeCommandService
         }
         else if (intent == "open" && type == "limit")
         {
-            var balance = session.StartingBalance + session.RealizedPnl;
+            var accountBalance = session.StartingBalance + session.RealizedPnl;
+            var available = PaperTradingEngine.AvailableBalance(
+                accountBalance,
+                session.Lots,
+                session.PendingOrders);
             var sized = PaperTradingEngine.ValidateQtyAgainstSoftCap(
                 request.Qty,
                 request.LimitPrice,
-                balance);
+                available);
             if (sized is SizingResult.Reject reject)
             {
                 throw new SessionCommandException(reject.Message);

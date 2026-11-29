@@ -119,7 +119,28 @@ public class SessionCommandServiceTests
                 Side = "long",
                 Qty = 200m // 200 * 100 = 20_000 > 10_000
             }));
-        Assert.Contains("exceeds balance", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("available funds", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task OpenAsync_RejectsWhenExistingLotsUseWallet()
+    {
+        var (service, _) = Create();
+        var locked = await StartLockedAtPlayheadAsync(service, playhead: 1);
+
+        await service.OpenAsync(locked.Id, new OpenSessionRequest
+        {
+            Side = "long",
+            Qty = 60m // 6_000 of 10_000
+        });
+
+        var ex = await Assert.ThrowsAsync<SessionCommandException>(() =>
+            service.OpenAsync(locked.Id, new OpenSessionRequest
+            {
+                Side = "long",
+                Qty = 50m // 5_000 > remaining 4_000
+            }));
+        Assert.Contains("available funds", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

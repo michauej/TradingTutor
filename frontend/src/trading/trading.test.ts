@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountBalance,
+  availableBalance,
   markFromCandles,
   netSides,
+  openNotional,
   qtyFromPercent,
   validateQtyAgainstSoftCap,
   type Lot,
+  type Order,
 } from './trading'
 
 describe('qtyFromPercent + soft cap', () => {
@@ -30,6 +33,50 @@ describe('qtyFromPercent + soft cap', () => {
       ok: true,
       qty: 1,
     })
+  })
+
+  it('rejects qty below the 0.001 minimum', () => {
+    const result = validateQtyAgainstSoftCap(0.0005, 100, 10_000)
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      message: 'Order qty must be at least 0.001.',
+    })
+  })
+
+  it('accepts qty on the 0.001 minimum boundary', () => {
+    expect(validateQtyAgainstSoftCap(0.001, 100, 10_000)).toEqual({
+      ok: true,
+      qty: 0.001,
+    })
+  })
+})
+
+describe('availableBalance', () => {
+  const lot: Lot = {
+    id: 'l1',
+    side: 'long',
+    qty: 60,
+    entryPrice: 100,
+    entryTime: 't1',
+  }
+
+  it('subtracts open lot notional from account balance', () => {
+    expect(openNotional([lot])).toBe(6_000)
+    expect(availableBalance(10_000, [lot])).toBe(4_000)
+  })
+
+  it('also reserves resting open-order notional', () => {
+    const order: Order = {
+      id: 'o1',
+      side: 'long',
+      intent: 'open',
+      type: 'limit',
+      qty: 20,
+      limitPrice: 100,
+      createdAt: 't0',
+    }
+    expect(availableBalance(10_000, [lot], [order])).toBe(2_000)
   })
 })
 

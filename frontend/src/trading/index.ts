@@ -1,7 +1,11 @@
 export {
   accountBalance,
+  availableBalance,
   markFromCandles,
+  MIN_ORDER_QTY,
   netSides,
+  openNotional,
+  pendingOpenNotional,
   qtyFromPercent,
   realizedPnl,
   validateQtyAgainstSoftCap,

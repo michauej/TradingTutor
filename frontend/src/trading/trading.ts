@@ -27,8 +27,48 @@ export type SizingAccept = { ok: true; qty: number }
 
 export type SizingResult = SizingAccept | SizingReject
 
+/** Minimum open qty (notional floor = MinOrderQty × price). */
+export const MIN_ORDER_QTY = 0.001
+
 export function accountBalance(account: Account): number {
   return account.startingBalance + account.realizedPnl
+}
+
+/** Entry notional tied up in open lots (1x paper, no leverage). */
+export function openNotional(lots: readonly Lot[]): number {
+  let sum = 0
+  for (const lot of lots) {
+    sum += lot.qty * lot.entryPrice
+  }
+  return sum
+}
+
+/** Notional reserved by resting open-intent orders. */
+export function pendingOpenNotional(orders: readonly Order[]): number {
+  let sum = 0
+  for (const order of orders) {
+    if (order.intent !== 'open' || !(order.limitPrice > 0)) {
+      continue
+    }
+    sum += order.qty * order.limitPrice
+  }
+  return sum
+}
+
+/**
+ * Cash left for new opens: account balance minus open lots and optional resting open orders.
+ */
+export function availableBalance(
+  accountBal: number,
+  lots: readonly Lot[],
+  pendingOrders?: readonly Order[],
+): number {
+  let used = openNotional(lots)
+  if (pendingOrders) {
+    used += pendingOpenNotional(pendingOrders)
+  }
+  const available = accountBal - used
+  return available > 0 ? available : 0
 }
 
 /** Unrealized / realized PnL for a lot (1x paper) — display helper. */
@@ -65,17 +105,31 @@ export function qtyFromPercent(
   return validateQtyAgainstSoftCap(qty, markPrice, balance)
 }
 
-/** Accept raw qty if positive and within soft notional cap vs balance (preview). */
+/** Accept raw qty if ≥ min, positive mark, and within soft notional cap vs available balance (preview). */
 export function validateQtyAgainstSoftCap(
   qty: number,
   markPrice: number,
   balance: number,
 ): SizingResult {
-  if (!(qty > 0) || !(markPrice > 0)) {
+  if (!(markPrice > 0)) {
     return {
       ok: false,
       reason: 'invalid',
       message: 'Qty and mark price must be positive',
+    }
+  }
+  if (!(qty > 0)) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      message: 'Qty and mark price must be positive',
+    }
+  }
+  if (qty + 1e-12 < MIN_ORDER_QTY) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      message: `Order qty must be at least ${MIN_ORDER_QTY}.`,
     }
   }
   if (!(balance >= 0)) {
@@ -90,7 +144,10 @@ export function validateQtyAgainstSoftCap(
     return {
       ok: false,
       reason: 'softCapExceeded',
-      message: `Order notional ${notional} exceeds balance ${balance}`,
+      message:
+        balance <= 0
+          ? 'No available funds to open a new position.'
+          : `Order notional ${notional} exceeds available funds ${balance}.`,
     }
   }
   return { ok: true, qty }

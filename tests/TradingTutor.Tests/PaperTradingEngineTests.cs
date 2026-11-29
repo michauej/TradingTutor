@@ -99,6 +99,59 @@ public class PaperTradingEngineTests
         Assert.Equal(1m, accept.Qty);
     }
 
+    [Fact]
+    public void ValidateQtyAgainstSoftCap_RejectsBelowMinimumQty()
+    {
+        var result = PaperTradingEngine.ValidateQtyAgainstSoftCap(0.0005m, 100m, 10_000m);
+        var reject = Assert.IsType<SizingResult.Reject>(result);
+        Assert.Equal("belowMinimum", reject.Reason);
+        Assert.Contains("0.001", reject.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidateQtyAgainstSoftCap_AcceptsOnMinimumQtyBoundary()
+    {
+        var result = PaperTradingEngine.ValidateQtyAgainstSoftCap(
+            PaperTradingEngine.MinOrderQty,
+            100m,
+            10_000m);
+        var accept = Assert.IsType<SizingResult.Accept>(result);
+        Assert.Equal(PaperTradingEngine.MinOrderQty, accept.Qty);
+    }
+
+    [Fact]
+    public void AvailableBalance_SubtractsOpenLotNotional()
+    {
+        var lots = new[] { Lot("l1", "long", 60m, 100m) };
+        Assert.Equal(6_000m, PaperTradingEngine.OpenNotional(lots));
+        Assert.Equal(4_000m, PaperTradingEngine.AvailableBalance(10_000m, lots));
+    }
+
+    [Fact]
+    public void OpenMarket_RejectsWhenOpenLotsConsumeWallet()
+    {
+        var first = _engine.OpenMarket(
+            [],
+            "long",
+            60m,
+            100m,
+            T0,
+            10_000m,
+            id: "l1");
+        var firstOk = Assert.IsType<OpenMarketResult.Success>(first);
+
+        var second = _engine.OpenMarket(
+            firstOk.Lots,
+            "long",
+            50m,
+            100m,
+            T1,
+            10_000m,
+            id: "l2");
+        var failure = Assert.IsType<OpenMarketResult.Failure>(second);
+        Assert.Equal("softCapExceeded", failure.Reason);
+    }
+
     // --- market open pyramid + hedge ---
 
     [Fact]

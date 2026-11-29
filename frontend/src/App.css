@@ -723,6 +723,11 @@
   cursor: not-allowed;
 }
 
+.ticket-funds-alert {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .account-balance,
 .position-summary,
 .mark-hint {

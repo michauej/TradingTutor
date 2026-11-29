@@ -10,6 +10,9 @@ public sealed class PaperTradingEngine
 {
     private const decimal QtyEpsilon = 1e-12m;
 
+    /// <summary>Minimum open qty (notional floor = <see cref="MinOrderQty"/> × price).</summary>
+    public const decimal MinOrderQty = 0.001m;
+
     private int _idSeq;
     private readonly Func<string>? _idFactory;
 
@@ -37,6 +40,53 @@ public sealed class PaperTradingEngine
     public static decimal AccountBalance(PaperAccount account) =>
         account.StartingBalance + account.RealizedPnl;
 
+    /// <summary>Entry notional tied up in open lots (1x paper, no leverage).</summary>
+    public static decimal OpenNotional(IEnumerable<SessionLot> lots)
+    {
+        decimal sum = 0;
+        foreach (var lot in lots)
+        {
+            sum += lot.Qty * lot.EntryPrice;
+        }
+
+        return sum;
+    }
+
+    /// <summary>Notional reserved by resting open-intent orders.</summary>
+    public static decimal PendingOpenNotional(IEnumerable<SessionOrder> orders)
+    {
+        decimal sum = 0;
+        foreach (var order in orders)
+        {
+            if (!IsOpenIntent(order.Intent) || order.LimitPrice is not { } price || !(price > 0))
+            {
+                continue;
+            }
+
+            sum += order.Qty * price;
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Cash left for new opens: account balance minus open lots and optional resting open orders.
+    /// </summary>
+    public static decimal AvailableBalance(
+        decimal accountBalance,
+        IEnumerable<SessionLot> lots,
+        IEnumerable<SessionOrder>? pendingOrders = null)
+    {
+        var used = OpenNotional(lots);
+        if (pendingOrders is not null)
+        {
+            used += PendingOpenNotional(pendingOrders);
+        }
+
+        var available = accountBalance - used;
+        return available > 0 ? available : 0;
+    }
+
     /// <summary>
     /// Convert a percent-of-wallet sizing input into qty at <paramref name="markPrice"/>.
     /// Rejects non-positive percent / mark / balance and soft-cap failures.
@@ -55,15 +105,27 @@ public sealed class PaperTradingEngine
         return ValidateQtyAgainstSoftCap(qty, markPrice, balance);
     }
 
-    /// <summary>Accept raw qty if positive and within soft notional cap vs balance.</summary>
+    /// <summary>Accept raw qty if ≥ min, positive mark, and within soft notional cap vs available balance.</summary>
     public static SizingResult ValidateQtyAgainstSoftCap(
         decimal qty,
         decimal markPrice,
         decimal balance)
     {
-        if (!(qty > 0) || !(markPrice > 0))
+        if (!(markPrice > 0))
         {
             return new SizingResult.Reject("invalid", "Qty and mark price must be positive");
+        }
+
+        if (!(qty > 0))
+        {
+            return new SizingResult.Reject("invalid", "Qty and mark price must be positive");
+        }
+
+        if (qty + QtyEpsilon < MinOrderQty)
+        {
+            return new SizingResult.Reject(
+                "belowMinimum",
+                $"Order qty must be at least {MinOrderQty}.");
         }
 
         if (!(balance >= 0))
@@ -76,7 +138,9 @@ public sealed class PaperTradingEngine
         {
             return new SizingResult.Reject(
                 "softCapExceeded",
-                $"Order notional {notional} exceeds balance {balance}");
+                balance <= 0
+                    ? "No available funds to open a new position."
+                    : $"Order notional {notional} exceeds available funds {balance}.");
         }
 
         return new SizingResult.Accept(qty);
@@ -123,7 +187,7 @@ public sealed class PaperTradingEngine
         };
     }
 
-    /// <summary>Append a lot at mark price after soft-cap check.</summary>
+    /// <summary>Append a lot at mark price after soft-cap check against available cash.</summary>
     public OpenMarketResult OpenMarket(
         IReadOnlyList<SessionLot> lots,
         string side,
@@ -131,9 +195,11 @@ public sealed class PaperTradingEngine
         decimal markPrice,
         DateTime markTime,
         decimal balance,
-        string? id = null)
+        string? id = null,
+        IEnumerable<SessionOrder>? pendingOrders = null)
     {
-        var sized = ValidateQtyAgainstSoftCap(qty, markPrice, balance);
+        var available = AvailableBalance(balance, lots, pendingOrders);
+        var sized = ValidateQtyAgainstSoftCap(qty, markPrice, available);
         if (sized is SizingResult.Reject reject)
         {
             return new OpenMarketResult.Failure(reject.Reason, reject.Message);
@@ -458,7 +524,8 @@ public sealed class PaperTradingEngine
 
             if (IsOpenIntent(order.Intent))
             {
-                var sized = ValidateQtyAgainstSoftCap(order.Qty, fillPrice, runningBalance);
+                var available = AvailableBalance(runningBalance, workingLots);
+                var sized = ValidateQtyAgainstSoftCap(order.Qty, fillPrice, available);
                 if (sized is SizingResult.Reject reject)
                 {
                     if (reject.Reason == "softCapExceeded")
