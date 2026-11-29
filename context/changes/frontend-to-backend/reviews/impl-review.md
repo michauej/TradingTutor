@@ -89,7 +89,7 @@
 - **Impact**: 🔎 MEDIUM — real tradeoff; pause to reason through it
 - **Dimension**: Safety & Quality
 - **Location**: backend/TradingTutor.Coaching/CoachAnalyzeService.cs:45-58
-- **Detail**: Analyze does Get → set coach fields → `CreateSessionAsync` outside SessionService locks. Concurrent trade/advance can overwrite coach writeback or drop trades.
+- **Detail**: Analyze does Get → set coach fields → `UpsertSessionAsync` outside SessionService locks. Concurrent trade/advance can overwrite coach writeback or drop trades.
 - **Fix**: Persist coach results through SessionService (same session gate) or take the same Singleton session lock before read/write.
 - **Decision**: SKIPPED — Analyze is Diary-only; trading is not available in that view, so the race is not a product risk.
 

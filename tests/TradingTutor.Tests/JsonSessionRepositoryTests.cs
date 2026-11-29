@@ -17,7 +17,7 @@ public class JsonSessionRepositoryTests
             var repo = CreateRepository(root);
             var session = SampleSession("sess-1");
 
-            await repo.CreateSessionAsync(session);
+            await repo.UpsertSessionAsync(session);
             var loaded = await repo.GetSessionAsync("sess-1");
 
             Assert.NotNull(loaded);
@@ -56,7 +56,7 @@ public class JsonSessionRepositoryTests
             var repo = CreateRepository(root);
             var first = SampleSession("sess-ow");
             first.RealizedPnl = 1m;
-            await repo.CreateSessionAsync(first);
+            await repo.UpsertSessionAsync(first);
 
             var second = SampleSession("sess-ow");
             second.RealizedPnl = 99m;
@@ -86,7 +86,7 @@ public class JsonSessionRepositoryTests
                     RealizedPnl = 10m
                 }
             ];
-            await repo.CreateSessionAsync(second);
+            await repo.UpsertSessionAsync(second);
 
             var loaded = await repo.GetSessionAsync("sess-ow");
             Assert.NotNull(loaded);
@@ -116,8 +116,8 @@ public class JsonSessionRepositoryTests
             newer.Symbol = "ETHUSDT";
             newer.UpdatedAt = new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc);
 
-            await repo.CreateSessionAsync(older);
-            await repo.CreateSessionAsync(newer);
+            await repo.UpsertSessionAsync(older);
+            await repo.UpsertSessionAsync(newer);
 
             var list = await repo.ListSessionsAsync();
             Assert.Equal(2, list.Count);

@@ -94,7 +94,7 @@ public class AdvanceService
         session.SessionLocked = true;
         SessionSupport.AdvanceSimClock(session, candleSeries[request.ToPlayhead - 1]);
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 }

@@ -34,7 +34,7 @@ public class JsonSessionRepository : ISessionRepository
         _logger = logger;
     }
 
-    public async Task CreateSessionAsync(
+    public async Task UpsertSessionAsync(
         TradingSession session,
         CancellationToken cancellationToken = default)
     {

@@ -62,7 +62,7 @@ public class SessionService
         }
 
         session.UpdatedAt = now;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 
@@ -132,7 +132,7 @@ public class SessionService
         session.ActivePackStart = session.RangeStart;
         session.ActivePackEnd = session.RangeEnd;
         await SessionSupport.SeedSimClockAsync(_candles, session, cancellationToken);
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         _logger.LogInformation("Started session {SessionId} for {Symbol} {Interval}", session.Id, session.Symbol, session.Interval);
         return session;
     }
@@ -142,7 +142,7 @@ public class SessionService
         {
             session.SessionLocked = true;
             session.UpdatedAt = DateTime.UtcNow;
-            await _repository.CreateSessionAsync(session, ct);
+            await _repository.UpsertSessionAsync(session, ct);
             return session;
         }, cancellationToken);
 

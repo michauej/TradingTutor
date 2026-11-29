@@ -9,7 +9,7 @@ namespace TradingTutor.Trading.Interfaces;
 public interface ISessionRepository
 {
     /// <summary>Insert or overwrite the full snapshot by <paramref name="session"/>.Id.</summary>
-    Task CreateSessionAsync(TradingSession session, CancellationToken cancellationToken = default);
+    Task UpsertSessionAsync(TradingSession session, CancellationToken cancellationToken = default);
 
     /// <summary>Full session by id, or null if missing.</summary>
     Task<TradingSession?> GetSessionAsync(string id, CancellationToken cancellationToken = default);

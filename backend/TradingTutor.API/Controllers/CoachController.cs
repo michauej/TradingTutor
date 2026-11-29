@@ -52,7 +52,7 @@ public class CoachController : ControllerBase
         session.CoachFindings = result.Findings.ToList();
         session.CoachAnalyzedAt = DateTime.UtcNow;
         session.UpdatedAt = DateTime.UtcNow;
-        await _sessions.CreateSessionAsync(session, cancellationToken);
+        await _sessions.UpsertSessionAsync(session, cancellationToken);
 
         return Ok(result);
     }

@@ -75,7 +75,7 @@ public class TradeCommandService
         var success = (OpenMarketResult.Success)opened;
         session.Lots = success.Lots.ToList();
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 
@@ -185,7 +185,7 @@ public class TradeCommandService
         }
 
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 
@@ -248,7 +248,7 @@ public class TradeCommandService
             : PaperTradingEngine.PlaceLimitOrder(session.PendingOrders, order).ToList();
 
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 
@@ -269,7 +269,7 @@ public class TradeCommandService
 
         session.PendingOrders = result.Orders.ToList();
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 }

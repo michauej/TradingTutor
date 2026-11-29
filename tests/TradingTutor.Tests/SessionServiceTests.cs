@@ -94,7 +94,7 @@ public class SessionServiceTests
     {
         public Dictionary<string, TradingSession> Store { get; } = new(StringComparer.Ordinal);
 
-        public Task CreateSessionAsync(
+        public Task UpsertSessionAsync(
             TradingSession session,
             CancellationToken cancellationToken = default)
         {

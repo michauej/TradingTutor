@@ -68,7 +68,7 @@ Introduce the session snapshot contract and storage port so JSON (now) and Azure
 **Intent**: Storage-agnostic port for session persistence. Azure Table must be addable later as another class implementing this interface — no file-path or Azure SDK types on the port.
 
 **Contract**:
-- `CreateSessionAsync(TradingSession session, …)` — insert or **overwrite** by `session.Id` (full snapshot replace)
+- `UpsertSessionAsync(TradingSession session, …)` — insert or **overwrite** by `session.Id` (full snapshot replace)
 - `GetSessionAsync(string id, …)` — returns session or null
 - `ListSessionsAsync(…)` — returns summary items, newest-first (or stable documented order)
 - Do **not** expose `AddPosition` on this interface for MVP

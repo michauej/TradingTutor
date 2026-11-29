@@ -95,7 +95,7 @@ public class IntervalReanchorService
         }
 
         session.UpdatedAt = DateTime.UtcNow;
-        await _repository.CreateSessionAsync(session, cancellationToken);
+        await _repository.UpsertSessionAsync(session, cancellationToken);
         return session;
     }
 }

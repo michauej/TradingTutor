@@ -111,7 +111,7 @@ public class CoachAnalyzeServiceTests
         session.CoachFindings = result.Findings.ToList();
         session.CoachAnalyzedAt = DateTime.UtcNow;
         session.UpdatedAt = DateTime.UtcNow;
-        await store.CreateSessionAsync(session);
+        await store.UpsertSessionAsync(session);
 
         Assert.Equal("Good", result.Verdict);
         var saved = store.Sessions["s1"];
@@ -133,7 +133,7 @@ public class CoachAnalyzeServiceTests
     {
         public Dictionary<string, TradingSession> Sessions { get; } = new(StringComparer.Ordinal);
 
-        public Task CreateSessionAsync(
+        public Task UpsertSessionAsync(
             TradingSession session,
             CancellationToken cancellationToken = default)
         {

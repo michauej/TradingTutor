@@ -42,3 +42,7 @@ Crypto_Tools_REPO_MAP.md
 
 ## Cursor local (keep skills out of the remote by default)
 .cursor/
+
+## Docs (local only)
+docs/
+rozdzialy/

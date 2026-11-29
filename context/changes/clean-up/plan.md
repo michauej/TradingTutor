@@ -264,7 +264,7 @@ Remove session persistence from the analyze service (controller owns load/save);
 
 **File**: `backend/TradingTutor.API/Controllers/CoachController.cs`
 
-**Intent**: Inject `ISessionRepository`; load session by `sessionId`; call pure analyze with `ClosedTrades`; write coach fields; `CreateSessionAsync`; return DTO.
+**Intent**: Inject `ISessionRepository`; load session by `sessionId`; call pure analyze with `ClosedTrades`; write coach fields; `UpsertSessionAsync`; return DTO.
 
 **Contract**: `POST api/coach/analyze` request/response JSON unchanged. Same status codes for not-found / validation / LM failure (until Phase 5 middleware absorbs catches).
 
