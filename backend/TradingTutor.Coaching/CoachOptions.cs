@@ -1,4 +1,4 @@
-namespace TradingTutor.Coaching;
+﻿namespace TradingTutor.Coaching;
 
 /// <summary>
 /// LM Studio / coach configuration bound from the <c>Coach</c> appsettings section.
@@ -13,8 +13,8 @@ public sealed class CoachOptions
     /// <summary>Model id as shown in LM Studio.</summary>
     public string Model { get; set; } = "local-model";
 
-    /// <summary>HttpClient timeout in seconds (NFR ~30s).</summary>
-    public int TimeoutSeconds { get; set; } = 30;
+    /// <summary>HttpClient timeout in seconds (default 60s for larger coach batches).</summary>
+    public int TimeoutSeconds { get; set; } = 60;
 
     /// <summary>Optional lecture folder; missing/empty skips PDF/text context.</summary>
     public string? PdfFolder { get; set; }

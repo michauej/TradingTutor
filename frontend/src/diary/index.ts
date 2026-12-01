@@ -10,3 +10,8 @@ export {
 } from './buildTradeSpans'
 export { parseUtcMillis, toUtcTimestamp } from './toUtcTimestamp'
 export { snapToCandleTimestamp } from './snapToCandle'
+export {
+  applyFindingFilter,
+  groupFindings,
+  type FindingGroup,
+} from './findingFilter'

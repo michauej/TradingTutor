@@ -92,6 +92,13 @@ public class IntervalReanchorService
             {
                 session.SimWatermark = watermark;
             }
+
+            // Refresh mark price from the new tip candle; keep watermark / mark time
+            // so TF switch does not rewrite sim tip time.
+            if (session.Playhead > 0 && session.Playhead <= candleSeries.Count)
+            {
+                session.SimMarkPrice = candleSeries[session.Playhead - 1].Close;
+            }
         }
 
         session.UpdatedAt = DateTime.UtcNow;

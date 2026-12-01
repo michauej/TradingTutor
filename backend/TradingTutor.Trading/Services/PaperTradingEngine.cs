@@ -1,4 +1,4 @@
-using TradingTutor.Core.Models;
+﻿using TradingTutor.Core.Models;
 
 namespace TradingTutor.Trading.Services;
 
@@ -13,11 +13,10 @@ public sealed class PaperTradingEngine
     /// <summary>Minimum open qty (notional floor = <see cref="MinOrderQty"/> × price).</summary>
     public const decimal MinOrderQty = 0.001m;
 
-    private int _idSeq;
     private readonly Func<string>? _idFactory;
 
     /// <param name="idFactory">
-    /// Optional id factory for tests. When null, uses an internal sequence (<c>prefix-N</c>).
+    /// Optional id factory for tests. When null, uses Guid-based <c>prefix-...</c> ids.
     /// </param>
     public PaperTradingEngine(Func<string>? idFactory = null)
     {
@@ -31,11 +30,9 @@ public sealed class PaperTradingEngine
             return _idFactory();
         }
 
-        _idSeq++;
-        return $"{prefix}-{_idSeq}";
+        // Guid avoids collisions across scoped per-request engine instances.
+        return $"{prefix}-{Guid.NewGuid():N}";
     }
-
-    public void ResetIdSeq() => _idSeq = 0;
 
     public static decimal AccountBalance(PaperAccount account) =>
         account.StartingBalance + account.RealizedPnl;
@@ -705,3 +702,4 @@ public sealed class PaperTradingEngine
     private static bool IsStop(string type) =>
         string.Equals(type, "stop", StringComparison.OrdinalIgnoreCase);
 }
+

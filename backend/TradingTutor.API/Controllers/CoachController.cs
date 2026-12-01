@@ -3,6 +3,7 @@ using TradingTutor.Coaching;
 using TradingTutor.Core.Models;
 using TradingTutor.Core.Observability;
 using TradingTutor.Trading.Interfaces;
+using TradingTutor.Trading.Services;
 
 namespace TradingTutor.API.Controllers;
 
@@ -12,13 +13,16 @@ public class CoachController : ControllerBase
 {
     private readonly CoachAnalyzeService _analyzeService;
     private readonly ISessionRepository _sessions;
+    private readonly SessionCommandLock _commandLock;
 
     public CoachController(
         CoachAnalyzeService analyzeService,
-        ISessionRepository sessions)
+        ISessionRepository sessions,
+        SessionCommandLock commandLock)
     {
         _analyzeService = analyzeService;
         _sessions = sessions;
+        _commandLock = commandLock;
     }
 
     [HttpPost("analyze")]
@@ -47,12 +51,24 @@ public class CoachController : ControllerBase
             session.ClosedTrades,
             cancellationToken);
 
-        session.CoachVerdict = result.Verdict;
-        session.CoachAnalysis = result.Analysis;
-        session.CoachFindings = result.Findings.ToList();
-        session.CoachAnalyzedAt = DateTime.UtcNow;
-        session.UpdatedAt = DateTime.UtcNow;
-        await _sessions.UpsertSessionAsync(session, cancellationToken);
+        var gate = _commandLock.GetGate(request.SessionId);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var latest = await _sessions.GetSessionAsync(request.SessionId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Session '{request.SessionId}' was not found.");
+
+            latest.CoachVerdict = result.Verdict;
+            latest.CoachAnalysis = result.Analysis;
+            latest.CoachFindings = result.Findings.ToList();
+            latest.CoachAnalyzedAt = DateTime.UtcNow;
+            latest.UpdatedAt = DateTime.UtcNow;
+            await _sessions.UpsertSessionAsync(latest, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
 
         return Ok(result);
     }

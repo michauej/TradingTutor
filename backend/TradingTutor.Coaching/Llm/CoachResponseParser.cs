@@ -1,8 +1,9 @@
+using System.Text.Json;
+
 namespace TradingTutor.Coaching.Llm;
 
 /// <summary>
-/// Splits assistant text on VERDICT: / ANALYSIS: section markers.
-/// If markers are missing, the whole text is treated as Analysis and Verdict is a short fallback.
+/// Parses strict coach JSON output with required verdict/analysis fields.
 /// </summary>
 public static class CoachResponseParser
 {
@@ -12,52 +13,55 @@ public static class CoachResponseParser
         var text = assistantText.Trim();
         if (text.Length == 0)
         {
-            return ("Unavailable", "The coach model returned an empty reply.");
+            throw new CoachResponseParseException("Coach response is empty.");
         }
 
-        var verdictIdx = IndexOfMarker(text, "VERDICT:");
-        var analysisIdx = IndexOfMarker(text, "ANALYSIS:");
-
-        if (verdictIdx < 0 && analysisIdx < 0)
+        try
         {
-            return ("Coach reply", text);
-        }
-
-        string verdict;
-        string analysis;
-
-        if (verdictIdx >= 0 && analysisIdx >= 0)
-        {
-            if (verdictIdx < analysisIdx)
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                verdict = text[(verdictIdx + "VERDICT:".Length)..analysisIdx].Trim();
-                analysis = text[(analysisIdx + "ANALYSIS:".Length)..].Trim();
+                throw new CoachResponseParseException("Coach response must be a JSON object.");
             }
-            else
+
+            if (!doc.RootElement.TryGetProperty("verdict", out var verdictElement) ||
+                verdictElement.ValueKind != JsonValueKind.String)
             {
-                analysis = text[(analysisIdx + "ANALYSIS:".Length)..verdictIdx].Trim();
-                verdict = text[(verdictIdx + "VERDICT:".Length)..].Trim();
+                throw new CoachResponseParseException("Coach response is missing required string field 'verdict'.");
             }
-        }
-        else if (verdictIdx >= 0)
-        {
-            verdict = text[(verdictIdx + "VERDICT:".Length)..].Trim();
-            analysis = string.Empty;
-        }
-        else
-        {
-            verdict = "Coach reply";
-            analysis = text[(analysisIdx + "ANALYSIS:".Length)..].Trim();
-        }
 
-        if (string.IsNullOrWhiteSpace(verdict))
-        {
-            verdict = "Coach reply";
-        }
+            if (!doc.RootElement.TryGetProperty("analysis", out var analysisElement) ||
+                analysisElement.ValueKind != JsonValueKind.String)
+            {
+                throw new CoachResponseParseException("Coach response is missing required string field 'analysis'.");
+            }
 
-        return (verdict, analysis);
+            var verdict = verdictElement.GetString()?.Trim();
+            var analysis = analysisElement.GetString()?.Trim();
+
+            if (string.IsNullOrWhiteSpace(verdict))
+            {
+                throw new CoachResponseParseException("Coach response field 'verdict' must not be empty.");
+            }
+
+            if (string.IsNullOrWhiteSpace(analysis))
+            {
+                throw new CoachResponseParseException("Coach response field 'analysis' must not be empty.");
+            }
+
+            return (verdict, analysis);
+        }
+        catch (JsonException ex)
+        {
+            throw new CoachResponseParseException("Coach response is not valid JSON.", ex);
+        }
     }
+}
 
-    private static int IndexOfMarker(string text, string marker)
-        => text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+public sealed class CoachResponseParseException : Exception
+{
+    public CoachResponseParseException(string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+    }
 }

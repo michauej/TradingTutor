@@ -12,9 +12,14 @@ public class PaperTradingEngineTests
 
     private readonly PaperTradingEngine _engine = new();
 
-    public PaperTradingEngineTests()
+    [Fact]
+    public void NextTradingId_DefaultFactory_ProducesUniqueIds()
     {
-        _engine.ResetIdSeq();
+        var a = _engine.NextTradingId("trade");
+        var b = _engine.NextTradingId("trade");
+        Assert.NotEqual(a, b);
+        Assert.StartsWith("trade-", a, StringComparison.Ordinal);
+        Assert.StartsWith("trade-", b, StringComparison.Ordinal);
     }
 
     private static OhlcBar Bar(

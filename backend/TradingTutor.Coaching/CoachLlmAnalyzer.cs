@@ -45,6 +45,20 @@ public sealed class CoachLlmAnalyzer
             throw;
         }
 
-        return CoachResponseParser.Parse(assistantText);
+        try
+        {
+            return CoachResponseParser.Parse(assistantText);
+        }
+        catch (CoachResponseParseException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Coach response parse failed. Raw assistant payload (truncated): {AssistantText}",
+                Truncate(assistantText, 500));
+            throw;
+        }
     }
+
+    private static string Truncate(string value, int max)
+        => value.Length <= max ? value : value[..max];
 }

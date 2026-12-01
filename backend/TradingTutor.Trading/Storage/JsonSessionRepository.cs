@@ -43,36 +43,14 @@ public class JsonSessionRepository : ISessionRepository
 
         Directory.CreateDirectory(_rootPath);
         var path = ResolvePath(session.Id);
-        var tempPath = path + ".tmp";
 
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            await using (var stream = File.Create(tempPath))
-            {
-                await JsonSerializer.SerializeAsync(
-                    stream,
-                    session,
-                    SerializerOptions,
-                    cancellationToken);
-            }
-
-            File.Move(tempPath, path, overwrite: true);
+            await WriteSessionFileAsync(path, session, cancellationToken);
         }
         finally
         {
-            if (File.Exists(tempPath))
-            {
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch
-                {
-                    // best-effort cleanup
-                }
-            }
-
             _gate.Release();
         }
     }
@@ -106,6 +84,41 @@ public class JsonSessionRepository : ISessionRepository
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private static async Task WriteSessionFileAsync(
+        string path,
+        TradingSession session,
+        CancellationToken cancellationToken)
+    {
+        var tempPath = path + ".tmp";
+        try
+        {
+            await using (var stream = File.Create(tempPath))
+            {
+                await JsonSerializer.SerializeAsync(
+                    stream,
+                    session,
+                    SerializerOptions,
+                    cancellationToken);
+            }
+
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch
+                {
+                    // best-effort cleanup
+                }
+            }
         }
     }
 

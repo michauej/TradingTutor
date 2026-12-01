@@ -1,17 +1,18 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TradingTutor.Coaching.Llm.Models;
 
 namespace TradingTutor.Coaching.Llm;
 
 /// <summary>
 /// OpenAI-compatible chat completions client for local LM Studio.
 /// Response contract expected from the model (documented for prompt + parser):
-/// assistant text MUST contain markers:
-///   VERDICT: &lt;one-line or short paragraph&gt;
-///   ANALYSIS: &lt;longer coaching text&gt;
+/// assistant message content is a JSON object with required fields:
+///   verdict: string
+///   analysis: string
 /// Parsing is performed by <see cref="CoachResponseParser"/>.
 /// </summary>
 public sealed class LmStudioClient : ILmStudioClient
@@ -21,6 +22,30 @@ public sealed class LmStudioClient : ILmStudioClient
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    /// <summary>
+    /// JSON Schema must keep camelCase keywords (e.g. additionalProperties).
+    /// Built as JsonElement so envelope snake_case serialization does not rewrite it.
+    /// </summary>
+    private static readonly JsonElement CoachAnalysisSchema = JsonSerializer.SerializeToElement(new
+    {
+        type = "object",
+        additionalProperties = false,
+        required = new[] { "verdict", "analysis" },
+        properties = new
+        {
+            verdict = new
+            {
+                type = "string",
+                description = "Concise high-level assessment of the learner's trading."
+            },
+            analysis = new
+            {
+                type = "string",
+                description = "Actionable coaching details grounded in the provided trades and findings."
+            }
+        }
+    });
 
     private readonly HttpClient _httpClient;
     private readonly CoachOptions _options;
@@ -52,7 +77,17 @@ public sealed class LmStudioClient : ILmStudioClient
                 new ChatMessage { Role = "system", Content = systemPrompt },
                 new ChatMessage { Role = "user", Content = userPrompt }
             ],
-            Temperature = 0.3
+            Temperature = 0.3,
+            ResponseFormat = new ChatResponseFormat
+            {
+                Type = "json_schema",
+                JsonSchema = new ChatJsonSchema
+                {
+                    Name = "coach_analysis",
+                    Strict = true,
+                    Schema = CoachAnalysisSchema
+                }
+            }
         };
 
         try
@@ -92,9 +127,14 @@ public sealed class LmStudioClient : ILmStudioClient
         {
             throw;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogWarning(ex, "LM Studio request timed out for model {Model}", _options.Model);
+            throw new LmStudioException("LM Studio request timed out.", ex);
         }
         catch (Exception ex)
         {
@@ -105,27 +145,4 @@ public sealed class LmStudioClient : ILmStudioClient
 
     private static string Truncate(string value, int max)
         => value.Length <= max ? value : value[..max];
-
-    private sealed class ChatCompletionRequest
-    {
-        public string Model { get; set; } = string.Empty;
-        public List<ChatMessage> Messages { get; set; } = [];
-        public double Temperature { get; set; }
-    }
-
-    private sealed class ChatMessage
-    {
-        public string Role { get; set; } = string.Empty;
-        public string Content { get; set; } = string.Empty;
-    }
-
-    private sealed class ChatCompletionResponse
-    {
-        public List<ChatChoice>? Choices { get; set; }
-    }
-
-    private sealed class ChatChoice
-    {
-        public ChatMessage? Message { get; set; }
-    }
 }

@@ -1,4 +1,5 @@
-using TradingTutor.API.Middleware;
+﻿using TradingTutor.API.Middleware;
+using TradingTutor.Coaching.Llm;
 using TradingTutor.Trading.Services;
 using Xunit;
 
@@ -32,5 +33,27 @@ public class ExceptionHandlingMiddlewareTests
         Assert.Equal(502, status);
         Assert.Equal("Failed to load candles", title);
         Assert.True(logAsError);
+    }
+
+    [Fact]
+    public void Map_LmStudioException_Returns502()
+    {
+        var (status, title, detail, logAsError) =
+            ExceptionHandlingMiddleware.Map(new LmStudioException("LM Studio request timed out."));
+        Assert.Equal(502, status);
+        Assert.Equal("Coach analysis failed", title);
+        Assert.Equal("Failed to get coaching analysis from LM Studio.", detail);
+        Assert.False(logAsError);
+    }
+
+    [Fact]
+    public void Map_CoachResponseParseException_Returns502()
+    {
+        var (status, title, detail, logAsError) =
+            ExceptionHandlingMiddleware.Map(new CoachResponseParseException("Coach response is not valid JSON."));
+        Assert.Equal(502, status);
+        Assert.Equal("Coach analysis failed", title);
+        Assert.Equal("Failed to get coaching analysis from LM Studio.", detail);
+        Assert.False(logAsError);
     }
 }

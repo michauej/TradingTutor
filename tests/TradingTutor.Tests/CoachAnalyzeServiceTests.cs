@@ -44,7 +44,7 @@ public class CoachAnalyzeServiceTests
     [Fact]
     public async Task AnalyzeTradesAsync_UnderFiveTrades_ThrowsArgumentException()
     {
-        var service = CreateService(new FakeLmClient("VERDICT: ok\nANALYSIS: fine"));
+        var service = CreateService(new FakeLmClient("""{"verdict":"ok","analysis":"fine"}"""));
         var ex = await Assert.ThrowsAsync<ArgumentException>(
             () => service.AnalyzeTradesAsync([Trade("1"), Trade("2")]));
         Assert.Contains("At least 5", ex.Message, StringComparison.Ordinal);
@@ -53,7 +53,7 @@ public class CoachAnalyzeServiceTests
     [Fact]
     public async Task AnalyzeTradesAsync_LmSuccess_ReturnsFindingsWithVerdict()
     {
-        var lm = new FakeLmClient("VERDICT: Solid session\nANALYSIS: Keep sizing consistent.");
+        var lm = new FakeLmClient("""{"verdict":"Solid session","analysis":"Keep sizing consistent."}""");
         var service = CreateService(lm);
 
         var result = await service.AnalyzeTradesAsync(FiveTrades());
@@ -80,7 +80,7 @@ public class CoachAnalyzeServiceTests
     [Fact]
     public async Task AnalyzeTradesAsync_InvalidSide_ThrowsBeforeLmCall()
     {
-        var lm = new FakeLmClient("VERDICT: x\nANALYSIS: y");
+        var lm = new FakeLmClient("""{"verdict":"x","analysis":"y"}""");
         var service = CreateService(lm);
         var trades = FiveTrades();
         trades[0].Side = "flat";
@@ -99,7 +99,7 @@ public class CoachAnalyzeServiceTests
             Symbol = "BTCUSDT",
             ClosedTrades = FiveTrades()
         };
-        var lm = new FakeLmClient("VERDICT: Good\nANALYSIS: Stay patient.");
+        var lm = new FakeLmClient("""{"verdict":"Good","analysis":"Stay patient."}""");
         var service = CreateService(lm);
 
         var session = await store.GetSessionAsync("s1");
@@ -127,6 +127,16 @@ public class CoachAnalyzeServiceTests
         var store = new FakeSessionStore();
         var session = await store.GetSessionAsync("missing");
         Assert.Null(session);
+    }
+
+    [Fact]
+    public async Task AnalyzeTradesAsync_InvalidCoachJson_ThrowsParseException()
+    {
+        var lm = new FakeLmClient("VERDICT: legacy format");
+        var service = CreateService(lm);
+
+        await Assert.ThrowsAsync<CoachResponseParseException>(
+            () => service.AnalyzeTradesAsync(FiveTrades()));
     }
 
     private sealed class FakeSessionStore : ISessionRepository

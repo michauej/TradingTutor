@@ -2,6 +2,7 @@ import type {
   Account,
   Lot,
   NetSide,
+  Order,
   Side,
   SoftCapReason,
 } from './types'
@@ -47,10 +48,11 @@ export function openNotional(lots: readonly Lot[]): number {
 export function pendingOpenNotional(orders: readonly Order[]): number {
   let sum = 0
   for (const order of orders) {
-    if (order.intent !== 'open' || !(order.limitPrice > 0)) {
+    const limitPrice = order.limitPrice
+    if (order.intent !== 'open' || !(limitPrice != null && limitPrice > 0)) {
       continue
     }
-    sum += order.qty * order.limitPrice
+    sum += order.qty * limitPrice
   }
   return sum
 }

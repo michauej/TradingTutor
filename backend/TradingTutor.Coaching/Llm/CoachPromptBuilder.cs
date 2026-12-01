@@ -16,6 +16,10 @@ public static class CoachPromptBuilder
         Analyze the trades and try to find the links behaviours between the them.
         On the basis of the links, tell the learner what they are doing well and what they could improve.
         Stay constructive. Do not invent trades that are not listed.
+        Return ONLY a JSON object with exactly two required string fields:
+        - "verdict": concise high-level assessment
+        - "analysis": actionable coaching details
+        Do not include markdown, code fences, or any text outside that JSON object.
         """;
 
     private static readonly JsonSerializerOptions JsonOptions = new()

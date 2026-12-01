@@ -71,7 +71,12 @@ public sealed class ExceptionHandlingMiddleware
                 "Invalid request",
                 val.Message,
                 false),
-            LmStudioException lm => (
+            LmStudioException => (
+                StatusCodes.Status502BadGateway,
+                "Coach analysis failed",
+                "Failed to get coaching analysis from LM Studio.",
+                false),
+            CoachResponseParseException => (
                 StatusCodes.Status502BadGateway,
                 "Coach analysis failed",
                 "Failed to get coaching analysis from LM Studio.",
@@ -95,7 +100,7 @@ public sealed class ExceptionHandlingMiddleware
         {
             _logger.LogError(ex, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
         }
-        else if (ex is LmStudioException)
+        else if (ex is LmStudioException or CoachResponseParseException)
         {
             _logger.LogWarning(ex, "Upstream LM failure for {Method} {Path}", context.Request.Method, context.Request.Path);
         }

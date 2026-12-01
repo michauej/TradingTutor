@@ -4,8 +4,11 @@ import { getAnalyzeGate } from '../coach'
 import {
   BUY_MARKER_COLOR,
   SELL_MARKER_COLOR,
+  applyFindingFilter,
   buildTradeMarkers,
   buildTradeSpans,
+  groupFindings,
+  type FindingGroup,
 } from '../diary'
 import {
   ApiError,
@@ -168,6 +171,7 @@ export default function DiaryPage() {
   const diaryAvailable = sessionLocked || isReviewMode
 
   const [filters, setFilters] = useState<DiaryFilters>(EMPTY_FILTERS)
+  const [activeFindingId, setActiveFindingId] = useState<string | null>(null)
   const [coachState, setCoachState] = useState<CoachPanelState>({
     status: 'idle',
   })
@@ -205,18 +209,30 @@ export default function DiaryPage() {
     () => filterClosedTrades(closedTrades, filters),
     [closedTrades, filters],
   )
+  const findingGroups = useMemo(
+    () =>
+      coachState.status === 'success' ? groupFindings(coachState.result.findings) : [],
+    [coachState],
+  )
+  const activeFinding = useMemo(
+    () => findingGroups.find((finding) => finding.id === activeFindingId) ?? null,
+    [findingGroups, activeFindingId],
+  )
+  const filteredByFindingClosed = useMemo(() => {
+    return applyFindingFilter(filteredClosed, activeFinding)
+  }, [filteredClosed, activeFinding])
   const filteredLots = useMemo(
     () => filterOpenLots(lots, filters),
     [lots, filters],
   )
 
   const markers = useMemo(
-    () => buildTradeMarkers(filteredClosed, filteredLots, visibleCandles),
-    [filteredClosed, filteredLots, visibleCandles],
+    () => buildTradeMarkers(filteredByFindingClosed, filteredLots, visibleCandles),
+    [filteredByFindingClosed, filteredLots, visibleCandles],
   )
   const tradeSpans = useMemo(
-    () => buildTradeSpans(filteredClosed, visibleCandles),
-    [filteredClosed, visibleCandles],
+    () => buildTradeSpans(filteredByFindingClosed, visibleCandles),
+    [filteredByFindingClosed, visibleCandles],
   )
 
   const analyzeGate = getAnalyzeGate(closedTrades.length)
@@ -228,6 +244,15 @@ export default function DiaryPage() {
     filters.timeTo !== '' ||
     filters.qtyMin !== '' ||
     filters.qtyMax !== ''
+
+  useEffect(() => {
+    if (activeFindingId == null) {
+      return
+    }
+    if (!findingGroups.some((finding) => finding.id === activeFindingId)) {
+      setActiveFindingId(null)
+    }
+  }, [activeFindingId, findingGroups])
 
   async function runAnalyze() {
     if (!canAnalyze) {
@@ -418,8 +443,8 @@ export default function DiaryPage() {
         {closedTrades.length === 0 && lots.length === 0
           ? 'No closed trades or open lots yet — chart shows the revealed session prefix.'
           : filtersActive
-            ? `Showing ${filteredClosed.length}/${closedTrades.length} closed, ${filteredLots.length}/${lots.length} open · ${markers.length} marker(s).`
-            : `${closedTrades.length} closed trade(s), ${lots.length} open lot(s), ${markers.length} marker(s) on chart.`}
+            ? `Showing ${filteredByFindingClosed.length}/${closedTrades.length} closed, ${filteredLots.length}/${lots.length} open · ${markers.length} marker(s).`
+            : `${filteredByFindingClosed.length} closed trade(s), ${lots.length} open lot(s), ${markers.length} marker(s) on chart.`}
       </p>
 
       <TradingChart
@@ -432,13 +457,18 @@ export default function DiaryPage() {
         canAnalyze={canAnalyze}
         hint={analyzeGate.hint}
         state={coachState}
+        findingGroups={findingGroups}
+        activeFindingId={activeFindingId}
+        onToggleFinding={(id) =>
+          setActiveFindingId((prev) => (prev === id ? null : id))
+        }
         onAnalyze={() => {
           void runAnalyze()
         }}
       />
 
       <ClosedTradesList
-        trades={filteredClosed}
+        trades={filteredByFindingClosed}
         emptyLabel={
           closedTrades.length === 0
             ? 'No closed trades yet.'
@@ -461,11 +491,17 @@ function CoachAnalyzePanel({
   canAnalyze,
   hint,
   state,
+  findingGroups,
+  activeFindingId,
+  onToggleFinding,
   onAnalyze,
 }: {
   canAnalyze: boolean
   hint: string
   state: CoachPanelState
+  findingGroups: FindingGroup[]
+  activeFindingId: string | null
+  onToggleFinding: (id: string) => void
   onAnalyze: () => void
 }) {
   const loading = state.status === 'loading'
@@ -519,17 +555,25 @@ function CoachAnalyzePanel({
           </div>
           <div className="diary-coach-block">
             <h3>Rule findings</h3>
-            {state.result.findings.length === 0 ? (
+            {findingGroups.length === 0 ? (
               <p className="empty-hint">No rule findings for this batch.</p>
             ) : (
               <ul className="diary-coach-findings">
-                {state.result.findings.map((finding) => (
+                {findingGroups.map((finding) => (
                   <li key={finding.id}>
-                    <span className="diary-coach-finding-id">{finding.id}</span>
-                    <span className="diary-coach-finding-sev">
-                      {finding.severity}
-                    </span>
-                    <span>{finding.message}</span>
+                    <button
+                      type="button"
+                      className="diary-coach-finding-button"
+                      aria-pressed={activeFindingId === finding.id}
+                      onClick={() => onToggleFinding(finding.id)}
+                    >
+                      <span className="diary-coach-finding-id">{finding.id}</span>
+                      <span className="diary-coach-finding-sev">
+                        {finding.severity}
+                      </span>
+                      <span>{finding.message}</span>
+                      <span>({finding.relatedTradeCount})</span>
+                    </button>
                   </li>
                 ))}
               </ul>
